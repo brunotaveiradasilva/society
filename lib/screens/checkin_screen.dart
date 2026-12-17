@@ -3,18 +3,8 @@ import 'package:flutter/services.dart';
 
 import '../models.dart';
 import '../state.dart';
+import '../theme.dart';
 import '../widgets.dart';
-
-String _money(double v) {
-  final cents = (v * 100).round();
-  final reais = (cents ~/ 100).toString();
-  final buf = StringBuffer();
-  for (var i = 0; i < reais.length; i++) {
-    if (i > 0 && (reais.length - i) % 3 == 0) buf.write('.');
-    buf.write(reais[i]);
-  }
-  return 'R\$ $buf,${(cents % 100).toString().padLeft(2, '0')}';
-}
 
 class CheckinScreen extends StatefulWidget {
   const CheckinScreen({super.key, required this.state});
@@ -26,22 +16,10 @@ class CheckinScreen extends StatefulWidget {
 
 class _CheckinScreenState extends State<CheckinScreen> {
   bool _onlyUnpaid = false;
-  late final _price = TextEditingController(
-    text: widget.state.pricePerPerson == null
-        ? ''
-        : widget.state.pricePerPerson!.toStringAsFixed(2).replaceAll('.', ','),
-  );
-
   Fut get state => widget.state;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final present = state.presentCount;
-    final paid = state.paidCount;
-    final unpaid = state.players.where((p) => p.present && !p.paid).length;
-    final price = state.pricePerPerson;
-
     final filtered = state.players.where(
       (p) => !_onlyUnpaid || (p.present && !p.paid),
     );
@@ -52,19 +30,15 @@ class _CheckinScreenState extends State<CheckinScreen> {
     ];
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Chamada'),
+      appBar: futAppBar(
+        context,
+        state,
         actions: [
           PopupMenuButton<String>(
             onSelected: (v) {
-              if (v == 'copy') _copyUnpaid(context);
               if (v == 'reset') _confirmReset(context);
             },
             itemBuilder: (_) => const [
-              PopupMenuItem(
-                value: 'copy',
-                child: Text('Copiar quem falta pagar'),
-              ),
               PopupMenuItem(
                 value: 'reset',
                 child: Text('Limpar marcações (nova semana)'),
@@ -74,97 +48,87 @@ class _CheckinScreenState extends State<CheckinScreen> {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+        padding: const EdgeInsets.only(bottom: 32),
         children: [
-          Row(
-            children: [
-              _Stat(label: 'Foram', value: '$present'),
-              const SizedBox(width: 8),
-              _Stat(label: 'Pagaram', value: '$paid'),
-              const SizedBox(width: 8),
-              _Stat(
-                label: 'Falta pagar',
-                value: '$unpaid',
-                highlight: unpaid > 0,
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _price,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            inputFormatters: [
-              FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
-            ],
-            decoration: InputDecoration(
-              labelText: 'Valor por pessoa',
-              prefixText: 'R\$ ',
-              border: const OutlineInputBorder(),
-              helperText: price == null
-                  ? null
-                  : 'Recebido ${_money(price * paid)} de ${_money(price * present)}',
-            ),
-            onChanged: (v) {
-              // Aceita "25,50" e "25.50".
-              final normalized = v.contains(',')
-                  ? v.replaceAll('.', '').replaceAll(',', '.')
-                  : v;
-              final parsed = double.tryParse(normalized);
-              state.setPrice(parsed);
-            },
-          ),
-          const SizedBox(height: 12),
-          SegmentedButton<bool>(
-            segments: const [
-              ButtonSegment(value: false, label: Text('Todos')),
-              ButtonSegment(value: true, label: Text('Falta pagar')),
-            ],
-            selected: {_onlyUnpaid},
-            onSelectionChanged: (s) => setState(() => _onlyUnpaid = s.first),
-            showSelectedIcon: false,
-          ),
-          const SizedBox(height: 8),
+          _Balance(state: state, onEditPrice: () => _editPrice(context)),
+          const Divider(height: 1, thickness: 1),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 4, 4),
-            child: Row(
-              children: [
-                const Expanded(child: SizedBox()),
-                _ColLabel('Foi'),
-                _ColLabel('Pagou'),
+            padding: const EdgeInsets.fromLTRB(gutter, 20, gutter, 12),
+            child: SegmentedButton<bool>(
+              segments: const [
+                ButtonSegment(value: false, label: Text('Todos')),
+                ButtonSegment(value: true, label: Text('Falta pagar')),
               ],
+              selected: {_onlyUnpaid},
+              onSelectionChanged: (s) => setState(() => _onlyUnpaid = s.first),
+              showSelectedIcon: false,
             ),
           ),
           if (visible.isEmpty)
             Padding(
-              padding: const EdgeInsets.all(24),
+              padding: const EdgeInsets.all(gutter),
               child: Text(
                 state.players.isEmpty
-                    ? 'A lista está vazia. Cole a lista na primeira aba.'
-                    : 'Todo mundo que foi já pagou.',
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodyLarge,
-              ),
-            )
-          else
-            Card(
-              margin: EdgeInsets.zero,
-              clipBehavior: Clip.antiAlias,
-              child: Column(
-                children: [
-                  for (final p in visible) _CheckRow(state: state, player: p),
-                ],
+                    ? 'A lista está vazia. Cole a lista na aba Lista.'
+                    : state.presentCount == 0
+                    ? 'Ninguém marcado ainda. Em Todos, toque em "Veio".'
+                    : 'Todo mundo que veio já pagou.',
+                style: Theme.of(context).textTheme.bodyLarge,
               ),
             ),
-          const SectionHeader(title: 'Dica'),
-          Text(
-            '"Foi" é o mesmo que marcar quem chegou no Sorteio: só quem está marcado entra nos times.',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
+          for (final p in visible) _CheckRow(state: state, player: p),
+          if (state.players.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(gutter, 24, gutter, 0),
+              child: OutlinedButton.icon(
+                onPressed: () => _copyUnpaid(context),
+                icon: const Icon(Icons.copy_all_outlined),
+                label: const Text('Copiar quem falta pagar'),
+              ),
             ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _editPrice(BuildContext context) async {
+    final price = state.pricePerPerson;
+    final controller = TextEditingController(
+      text: price?.toStringAsFixed(2).replaceAll('.', ','),
+    );
+    final text = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Valor por pessoa'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          inputFormatters: [
+            FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+          ],
+          style: Theme.of(context).textTheme.headlineSmall,
+          decoration: const InputDecoration(prefixText: 'R\$ '),
+          onSubmitted: (v) => Navigator.pop(context, v),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, controller.text),
+            child: const Text('Salvar'),
           ),
         ],
       ),
     );
+    if (text == null) return;
+    // Aceita "25,50" e "25.50".
+    final normalized = text.contains(',')
+        ? text.replaceAll('.', '').replaceAll(',', '.')
+        : text;
+    state.setPrice(double.tryParse(normalized));
   }
 
   Future<void> _copyUnpaid(BuildContext context) async {
@@ -176,7 +140,7 @@ class _CheckinScreenState extends State<CheckinScreen> {
     final text = names.isEmpty
         ? '✅ Todo mundo pagou!'
         : [
-            '💰 Falta pagar${price != null ? ' (${_money(price)})' : ''}:',
+            '💰 Falta pagar${price != null ? ' (${money(price)})' : ''}:',
             for (var i = 0; i < names.length; i++) '${i + 1}. ${names[i]}',
           ].join('\n');
     await Clipboard.setData(ClipboardData(text: text));
@@ -210,19 +174,86 @@ class _CheckinScreenState extends State<CheckinScreen> {
   }
 }
 
-class _ColLabel extends StatelessWidget {
-  const _ColLabel(this.text);
-  final String text;
+/// Quanto já entrou e quanto falta, como o saldo no topo de uma conta.
+class _Balance extends StatelessWidget {
+  const _Balance({required this.state, required this.onEditPrice});
+  final Fut state;
+  final VoidCallback onEditPrice;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    width: 56,
-    child: Text(
-      text,
-      textAlign: TextAlign.center,
-      style: Theme.of(context).textTheme.labelMedium,
-    ),
-  );
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final came = state.presentCount;
+    final paid = state.paidCount;
+    final price = state.pricePerPerson;
+    final missing = price == null || came == paid
+        ? ''
+        : ', falta ${money(price * (came - paid))}';
+    return Padding(
+      padding: const EdgeInsets.only(top: 20, bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: gutter),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  price == null ? 'Pagaram' : 'Recebido',
+                  style: text.titleMedium,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  price == null ? '$paid de $came' : money(price * paid),
+                  style: text.headlineLarge?.copyWith(
+                    letterSpacing: -0.5,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: LinearProgressIndicator(
+                    value: came == 0 ? 0 : paid / came,
+                    minHeight: 8,
+                    backgroundColor: tile,
+                    color: paidGreen,
+                    semanticsLabel: 'Pagamentos recebidos',
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  '$came ${came == 1 ? 'veio' : 'vieram'}, $paid '
+                  '${paid == 1 ? 'pagou' : 'pagaram'}$missing',
+                  style: text.bodyLarge?.copyWith(color: inkSoft),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          ListTile(
+            contentPadding: const EdgeInsets.fromLTRB(gutter, 0, 16, 0),
+            title: Text('Valor por pessoa', style: text.bodyLarge),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  price == null ? 'Definir' : money(price),
+                  style: text.titleMedium?.copyWith(
+                    color: price == null ? brand : ink,
+                  ),
+                ),
+                const SizedBox(width: 4),
+                const Icon(Icons.chevron_right, color: inkSoft),
+              ],
+            ),
+            onTap: onEditPrice,
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _CheckRow extends StatelessWidget {
@@ -232,45 +263,51 @@ class _CheckRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final faded = !player.present;
+    final text = Theme.of(context).textTheme;
     return Padding(
-      padding: const EdgeInsets.only(left: 16, right: 4),
+      padding: const EdgeInsets.fromLTRB(gutter, 6, gutter, 6),
       child: Row(
         children: [
+          Bubble(
+            player.name.characters.first.toUpperCase(),
+            active: player.present,
+          ),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   player.name,
-                  style: theme.textTheme.bodyLarge?.copyWith(
-                    color: faded ? theme.colorScheme.onSurfaceVariant : null,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: text.titleMedium?.copyWith(
+                    color: player.present ? ink : inkSoft,
                   ),
                 ),
                 if (player.role != Role.line)
                   Text(
                     player.role.label,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: theme.colorScheme.onSurface,
-                    ),
+                    style: text.bodySmall?.copyWith(color: inkSoft),
                   ),
               ],
             ),
           ),
-          SizedBox(
-            width: 56,
-            child: Checkbox(
-              value: player.present,
-              onChanged: (v) => state.setPresent(player, v ?? false),
-            ),
+          const SizedBox(width: 8),
+          _CheckPill(
+            label: 'Veio',
+            who: player.name,
+            value: player.present,
+            color: brand,
+            onChanged: (v) => state.setPresent(player, v),
           ),
-          SizedBox(
-            width: 56,
-            child: Checkbox(
-              value: player.paid,
-              onChanged: (v) => state.setPaid(player, v ?? false),
-            ),
+          const SizedBox(width: 8),
+          _CheckPill(
+            label: 'Pagou',
+            who: player.name,
+            value: player.paid,
+            color: paidGreen,
+            onChanged: (v) => state.setPaid(player, v),
           ),
         ],
       ),
@@ -278,50 +315,59 @@ class _CheckRow extends StatelessWidget {
   }
 }
 
-class _Stat extends StatelessWidget {
-  const _Stat({
+/// Check grande em pílula: cinza desmarcado, colorido com ✓ marcado.
+class _CheckPill extends StatelessWidget {
+  const _CheckPill({
     required this.label,
+    required this.who,
     required this.value,
-    this.highlight = false,
+    required this.color,
+    required this.onChanged,
   });
   final String label;
-  final String value;
-  final bool highlight;
+  final String who;
+  final bool value;
+  final Color color;
+  final ValueChanged<bool> onChanged;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
-        decoration: BoxDecoration(
-          color: highlight ? scheme.errorContainer : Colors.white,
-          border: Border.all(
-            color: highlight ? scheme.errorContainer : scheme.outlineVariant,
+    void toggle() {
+      HapticFeedback.selectionClick();
+      onChanged(!value);
+    }
+
+    final fg = value ? Colors.white : inkSoft;
+    return Semantics(
+      container: true,
+      checked: value,
+      label: '$who: $label',
+      onTap: toggle,
+      excludeSemantics: true,
+      child: Material(
+        color: value ? color : tile,
+        shape: const StadiumBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: toggle,
+          child: SizedBox(
+            width: label.length > 4 ? 88 : 76,
+            height: 44,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (value) ...[
+                  Icon(Icons.check, size: 18, color: fg),
+                  const SizedBox(width: 4),
+                ],
+                Text(
+                  label,
+                  style: Theme.of(context).textTheme.labelLarge
+                      ?.copyWith(color: fg),
+                ),
+              ],
+            ),
           ),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              value,
-              style: theme.textTheme.headlineSmall?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: highlight ? scheme.onErrorContainer : null,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-            Text(
-              label,
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: highlight
-                    ? scheme.onErrorContainer
-                    : scheme.onSurfaceVariant,
-              ),
-            ),
-          ],
         ),
       ),
     );

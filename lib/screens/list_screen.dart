@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../models.dart';
 import '../state.dart';
+import '../theme.dart';
 import '../widgets.dart';
 
 class ListScreen extends StatelessWidget {
@@ -15,86 +16,68 @@ class ListScreen extends StatelessWidget {
     final empty = state.players.isEmpty;
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(state.title, overflow: TextOverflow.ellipsis),
-        actions: [
-          IconButton(
-            tooltip: 'Editar nome e informações',
-            icon: const Icon(Icons.edit_outlined),
-            onPressed: () => _editHeader(context),
-          ),
-        ],
-      ),
-      floatingActionButton: empty
-          ? null
-          : FloatingActionButton.extended(
-              onPressed: () => _addPlayer(context),
-              icon: const Icon(Icons.person_add_alt_1),
-              label: const Text('Adicionar'),
-            ),
+      appBar: futAppBar(context, state),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+        padding: const EdgeInsets.only(bottom: 32),
         children: [
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              style: TextButton.styleFrom(
-                padding: EdgeInsets.zero,
-                textStyle: theme.textTheme.titleMedium,
+          ActionRow(
+            children: [
+              RoundAction(
+                icon: Icons.content_paste,
+                label: 'Colar lista',
+                primary: true,
+                onTap: () => _pasteList(context),
               ),
-              onPressed: () => _pickDate(context),
-              icon: const Icon(Icons.event, size: 20),
-              label: Text(weekdayDate(state.date)),
-            ),
+              RoundAction(
+                icon: Icons.person_add_alt_1_outlined,
+                label: 'Adicionar',
+                onTap: () => _addPlayer(context),
+              ),
+              RoundAction(
+                icon: Icons.event_outlined,
+                label: 'Data',
+                onTap: () => _pickDate(context),
+              ),
+              RoundAction(
+                icon: Icons.edit_outlined,
+                label: 'Editar jogo',
+                onTap: () => _editHeader(context),
+              ),
+            ],
           ),
           if (state.info != null)
             Padding(
-              padding: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.fromLTRB(gutter, 24, gutter, 0),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(
-                    Icons.place_outlined,
-                    size: 18,
-                    color: theme.colorScheme.onSurface,
-                  ),
+                  const Icon(Icons.place_outlined, size: 20, color: inkSoft),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: Text(state.info!, style: theme.textTheme.bodyMedium),
+                    child: Text(state.info!, style: theme.textTheme.bodyLarge),
                   ),
                 ],
               ),
             ),
-          FilledButton.icon(
-            onPressed: () => _pasteList(context),
-            icon: const Icon(Icons.content_paste),
-            label: Text(empty ? 'Colar lista do WhatsApp' : 'Colar nova lista'),
-          ),
-          if (empty) ...[
-            const SizedBox(height: 32),
-            Icon(
-              Icons.sports_soccer,
-              size: 64,
-              color: theme.colorScheme.outlineVariant,
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'Cole a lista do grupo que eu separo goleiros, linha e espera, '
-              'tiro numeração, emojis e @menções.',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyLarge?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+          if (empty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(gutter, 32, gutter, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'A lista está vazia',
+                    style: theme.textTheme.headlineSmall,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Cole a lista do grupo do WhatsApp. O app separa goleiros, '
+                    'linha e espera, e tira numeração, emojis e @menções.',
+                    style: theme.textTheme.bodyLarge?.copyWith(color: inkSoft),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 16),
-            Center(
-              child: TextButton.icon(
-                onPressed: () => _addPlayer(context),
-                icon: const Icon(Icons.person_add_alt_1),
-                label: const Text('Ou adicione um por um'),
-              ),
-            ),
-          ],
           for (final role in const [Role.goalkeeper, Role.line, Role.waitlist])
             ..._section(context, role),
         ],
@@ -112,16 +95,8 @@ class ListScreen extends StatelessWidget {
     };
     return [
       SectionHeader(title: title, count: list.length),
-      Card(
-        margin: EdgeInsets.zero,
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          children: [
-            for (var i = 0; i < list.length; i++)
-              _PlayerTile(state: state, player: list[i], position: i + 1),
-          ],
-        ),
-      ),
+      for (var i = 0; i < list.length; i++)
+        _PlayerTile(state: state, player: list[i], position: i + 1),
     ];
   }
 
@@ -305,21 +280,12 @@ class _PlayerTile extends StatelessWidget {
       ),
       onDismissed: (_) => _remove(context),
       child: ListTile(
-        dense: true,
-        leading: SizedBox(
-          width: 28,
-          child: Text(
-            '$position',
-            textAlign: TextAlign.right,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-        ),
+        contentPadding: const EdgeInsets.only(left: gutter, right: 8),
+        leading: Bubble('$position'),
         title: Text(player.name, style: theme.textTheme.bodyLarge),
         trailing: PopupMenuButton<String>(
           tooltip: 'Opções',
+          iconColor: inkSoft,
           onSelected: (v) async {
             switch (v) {
               case 'rename':
@@ -396,7 +362,7 @@ class _PasteSheetState extends State<_PasteSheet> {
   Widget build(BuildContext context) {
     final bottom = MediaQuery.viewInsetsOf(context).bottom;
     return Padding(
-      padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + bottom),
+      padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 20 + bottom),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -422,7 +388,6 @@ class _PasteSheetState extends State<_PasteSheet> {
             minLines: 8,
             maxLines: 14,
             decoration: const InputDecoration(
-              border: OutlineInputBorder(),
               hintText: 'Arena…\nLista:\n1- Fulano\n2- Ciclano\n\nLista de espera:\n1- Beltrano',
             ),
           ),
@@ -439,11 +404,10 @@ class _PasteSheetState extends State<_PasteSheet> {
               ),
             ),
           const SizedBox(height: 8),
-          FilledButton.icon(
+          FilledButton(
             onPressed: () =>
                 Navigator.pop(context, (widget.controller.text, _replace)),
-            icon: const Icon(Icons.auto_fix_high),
-            label: const Text('Organizar lista'),
+            child: const Text('Organizar lista'),
           ),
         ],
       ),

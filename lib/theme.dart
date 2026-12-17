@@ -1,25 +1,28 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-/// Amarelo forte + preto, fundo claro, botões em pílula e fonte grossa.
-const brandYellow = Color(0xFFFFCC00);
-const brandYellowSoft = Color(0xFFFFF3BF);
-const ink = Color(0xFF1A1A1A);
-const inkSoft = Color(0xFF5C5C5C);
-const canvas = Color(0xFFF5F5F5);
-const line = Color(0xFFE6E6E6);
-const danger = Color(0xFFD93025);
-const dangerSoft = Color(0xFFFDE7E5);
+/// Roxo chapado no topo, fundo branco sem molduras, números grandes e
+/// atalhos redondos em cinza-claro.
+const brand = Color(0xFF7A12CC);
+const brandSoft = Color(0xFFF2E7FB);
+const ink = Color(0xFF1F1B24);
+const inkSoft = Color(0xFF69636F);
+const tile = Color(0xFFF1F0F4);
+const line = Color(0xFFE7E5EB);
+const paidGreen = Color(0xFF0B7A48);
+const danger = Color(0xFFC9252D);
+const dangerSoft = Color(0xFFFCE8E8);
 
 ThemeData buildTheme() {
-  final scheme = ColorScheme.fromSeed(seedColor: brandYellow).copyWith(
-    primary: brandYellow,
-    onPrimary: ink,
-    primaryContainer: brandYellow,
-    onPrimaryContainer: ink,
+  final scheme = ColorScheme.fromSeed(seedColor: brand).copyWith(
+    primary: brand,
+    onPrimary: Colors.white,
+    primaryContainer: brandSoft,
+    onPrimaryContainer: brand,
     secondary: ink,
     onSecondary: Colors.white,
-    secondaryContainer: brandYellowSoft,
+    secondaryContainer: brandSoft,
     onSecondaryContainer: ink,
     surface: Colors.white,
     onSurface: ink,
@@ -27,7 +30,7 @@ ThemeData buildTheme() {
     surfaceContainerLowest: Colors.white,
     surfaceContainerLow: Colors.white,
     surfaceContainer: Colors.white,
-    surfaceContainerHigh: canvas,
+    surfaceContainerHigh: tile,
     surfaceContainerHighest: line,
     outline: const Color(0xFFBDBDBD),
     outlineVariant: line,
@@ -36,16 +39,28 @@ ThemeData buildTheme() {
     onErrorContainer: danger,
   );
 
-  final family = GoogleFonts.poppins().fontFamily;
-  final base = ThemeData(
-    useMaterial3: true,
-    fontFamily: family,
-  ).textTheme.apply(bodyColor: ink, displayColor: ink);
-  final text = base.copyWith(
-    headlineSmall: base.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
-    titleLarge: base.titleLarge?.copyWith(fontWeight: FontWeight.w800),
-    titleMedium: base.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-    labelLarge: base.labelLarge?.copyWith(fontWeight: FontWeight.w700),
+  final base = ThemeData(useMaterial3: true).textTheme
+      .apply(bodyColor: ink, displayColor: ink);
+  // Cada peso é um arquivo de fonte: definir aqui, estilo por estilo, evita
+  // negrito artificial do navegador.
+  TextStyle font(TextStyle? style, FontWeight weight) => GoogleFonts.figtree(
+    textStyle: style,
+    fontWeight: weight,
+    letterSpacing: 0,
+  );
+  final text = TextTheme(
+    headlineLarge: font(base.headlineLarge, FontWeight.w800),
+    headlineMedium: font(base.headlineMedium, FontWeight.w800),
+    headlineSmall: font(base.headlineSmall, FontWeight.w800),
+    titleLarge: font(base.titleLarge, FontWeight.w800),
+    titleMedium: font(base.titleMedium, FontWeight.w700),
+    titleSmall: font(base.titleSmall, FontWeight.w700),
+    bodyLarge: font(base.bodyLarge, FontWeight.w400),
+    bodyMedium: font(base.bodyMedium, FontWeight.w400),
+    bodySmall: font(base.bodySmall, FontWeight.w400),
+    labelLarge: font(base.labelLarge, FontWeight.w700),
+    labelMedium: font(base.labelMedium, FontWeight.w700),
+    labelSmall: font(base.labelSmall, FontWeight.w700),
   );
 
   const pill = StadiumBorder();
@@ -53,17 +68,22 @@ ThemeData buildTheme() {
 
   return ThemeData(
     useMaterial3: true,
-    fontFamily: family,
+    fontFamily: text.bodyMedium!.fontFamily,
     colorScheme: scheme,
     textTheme: text,
-    scaffoldBackgroundColor: canvas,
+    scaffoldBackgroundColor: Colors.white,
     appBarTheme: AppBarTheme(
-      backgroundColor: brandYellow,
-      foregroundColor: ink,
+      backgroundColor: brand,
+      foregroundColor: Colors.white,
+      systemOverlayStyle: SystemUiOverlayStyle.light,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       scrolledUnderElevation: 0,
-      titleTextStyle: text.titleLarge?.copyWith(fontSize: 22),
+      titleTextStyle: text.titleLarge?.copyWith(
+        fontSize: 20,
+        color: Colors.white,
+      ),
+      actionsIconTheme: const IconThemeData(color: Colors.white),
     ),
     cardTheme: CardThemeData(
       color: Colors.white,
@@ -76,8 +96,8 @@ ThemeData buildTheme() {
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: brandYellow,
-        foregroundColor: ink,
+        backgroundColor: brand,
+        foregroundColor: Colors.white,
         disabledBackgroundColor: line,
         disabledForegroundColor: inkSoft,
         shape: pill,
@@ -88,7 +108,8 @@ ThemeData buildTheme() {
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         foregroundColor: ink,
-        side: const BorderSide(color: ink, width: 1.5),
+        backgroundColor: tile,
+        side: BorderSide.none,
         shape: pill,
         minimumSize: const Size(0, 50),
         textStyle: buttonText,
@@ -96,54 +117,41 @@ ThemeData buildTheme() {
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
-        foregroundColor: ink,
+        foregroundColor: brand,
         shape: pill,
-        textStyle: buttonText?.copyWith(decoration: TextDecoration.underline),
+        textStyle: buttonText,
       ),
-    ),
-    floatingActionButtonTheme: const FloatingActionButtonThemeData(
-      backgroundColor: ink,
-      foregroundColor: brandYellow,
-      shape: pill,
-      elevation: 2,
     ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: Colors.white,
       surfaceTintColor: Colors.transparent,
-      indicatorColor: brandYellow,
+      indicatorColor: brandSoft,
       elevation: 0,
       labelTextStyle: WidgetStateProperty.resolveWith(
         (s) => text.labelMedium?.copyWith(
-          fontWeight: s.contains(WidgetState.selected)
-              ? FontWeight.w800
-              : FontWeight.w500,
+          color: s.contains(WidgetState.selected) ? brand : inkSoft,
         ),
       ),
-      iconTheme: const WidgetStatePropertyAll(IconThemeData(color: ink)),
-    ),
-    checkboxTheme: CheckboxThemeData(
-      fillColor: WidgetStateProperty.resolveWith(
-        (s) => s.contains(WidgetState.selected) ? brandYellow : null,
+      iconTheme: WidgetStateProperty.resolveWith(
+        (s) => IconThemeData(
+          color: s.contains(WidgetState.selected) ? brand : inkSoft,
+        ),
       ),
-      checkColor: const WidgetStatePropertyAll(ink),
-      side: const BorderSide(color: Color(0xFF9E9E9E), width: 2),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
     ),
     switchTheme: SwitchThemeData(
-      thumbColor: WidgetStateProperty.resolveWith(
-        (s) => s.contains(WidgetState.selected) ? ink : Colors.white,
-      ),
+      thumbColor: const WidgetStatePropertyAll(Colors.white),
       trackColor: WidgetStateProperty.resolveWith(
-        (s) => s.contains(WidgetState.selected) ? brandYellow : line,
+        (s) =>
+            s.contains(WidgetState.selected) ? brand : const Color(0xFFBDB8C4),
       ),
       trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
     ),
     segmentedButtonTheme: SegmentedButtonThemeData(
       style: SegmentedButton.styleFrom(
-        selectedBackgroundColor: ink,
-        selectedForegroundColor: brandYellow,
+        selectedBackgroundColor: brandSoft,
+        selectedForegroundColor: brand,
         foregroundColor: ink,
-        side: const BorderSide(color: ink, width: 1.5),
+        side: const BorderSide(color: line),
         textStyle: buttonText,
       ),
     ),
@@ -152,38 +160,32 @@ ThemeData buildTheme() {
       shape: const StadiumBorder(),
       labelStyle: text.labelLarge,
     ),
-    iconButtonTheme: IconButtonThemeData(
-      style: IconButton.styleFrom(foregroundColor: ink),
-    ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: Colors.white,
+      fillColor: tile,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: line),
+        borderSide: BorderSide.none,
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: line),
+        borderSide: BorderSide.none,
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: ink, width: 2),
+        borderSide: const BorderSide(color: brand, width: 2),
       ),
-      floatingLabelStyle: const TextStyle(
-        color: ink,
-        fontWeight: FontWeight.w600,
-      ),
+      floatingLabelStyle: const TextStyle(color: brand),
     ),
     textSelectionTheme: const TextSelectionThemeData(
-      cursorColor: ink,
-      selectionColor: brandYellowSoft,
-      selectionHandleColor: ink,
+      cursorColor: brand,
+      selectionColor: brandSoft,
+      selectionHandleColor: brand,
     ),
     snackBarTheme: SnackBarThemeData(
       backgroundColor: ink,
       contentTextStyle: text.bodyMedium?.copyWith(color: Colors.white),
-      actionTextColor: brandYellow,
+      actionTextColor: const Color(0xFFD9B3F7),
       behavior: SnackBarBehavior.floating,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
     ),

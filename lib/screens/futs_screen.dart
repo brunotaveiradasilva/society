@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../main.dart';
 import '../state.dart';
 import '../theme.dart';
+import '../widgets.dart';
 import 'sync_status.dart';
 
 /// Tela inicial: um card por fut, do mais recente para o mais antigo.
@@ -41,78 +42,109 @@ class _FutsScreenState extends State<FutsScreen> {
       listenable: store,
       builder: (context, _) {
         final futs = store.futs;
-        final theme = Theme.of(context);
+        final main = _mainFut(futs);
         final sub = syncLabel(store);
         return Scaffold(
           appBar: AppBar(
+            toolbarHeight: 72,
+            titleSpacing: gutter,
             title: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Society'),
+                const Text('Society', style: TextStyle(fontSize: 24)),
                 if (sub != null)
                   Text(
                     sub,
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: Colors.white),
                   ),
               ],
             ),
-            actions: [SyncIcon(store: store)],
+            actions: [
+              SyncIcon(store: store),
+              const SizedBox(width: 8),
+            ],
           ),
-          floatingActionButton: futs.isEmpty
-              ? null
-              : FloatingActionButton.extended(
-                  onPressed: () => _newFut(context),
-                  icon: const Icon(Icons.add),
-                  label: const Text('Novo fut'),
-                ),
-          body: futs.isEmpty
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(32),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.sports_soccer, size: 64, color: line),
-                        const SizedBox(height: 16),
-                        Text(
-                          'Cada fut fica salvo com a data dele: lista, quem '
-                          'chegou, times e quem pagou.',
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.bodyLarge?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                        const SizedBox(height: 24),
-                        FilledButton.icon(
-                          onPressed: () => _newFut(context),
-                          icon: const Icon(Icons.add),
-                          label: const Text('Criar o primeiro fut'),
-                        ),
-                      ],
-                    ),
-                  ),
-                )
-              : ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
-                  itemCount: futs.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 10),
-                  itemBuilder: (context, i) => _FutCard(
-                    fut: futs[i],
-                    isNext: i == 0,
-                    onOpen: () => _open(context, futs[i]),
-                    onDelete: () => _delete(context, futs[i]),
-                  ),
-                ),
+          body: main == null
+              ? _Empty(onCreate: () => _newFut(context))
+              : _home(context, main, [
+                  for (final f in futs)
+                    if (f != main) f,
+                ]),
         );
       },
     );
   }
 
-  void _open(BuildContext context, Fut fut) {
-    Navigator.of(context)
-        .push(MaterialPageRoute<void>(builder: (_) => FutScreen(fut: fut)));
+  /// O próximo fut marcado; se não tem nenhum marcado, o último que teve.
+  Fut? _mainFut(List<Fut> futs) {
+    if (futs.isEmpty) return null;
+    final today = dateOnly(DateTime.now());
+    return futs.lastWhere(
+      (f) => !f.date.isBefore(today),
+      orElse: () => futs.first,
+    );
+  }
+
+  Widget _home(BuildContext context, Fut main, List<Fut> others) {
+    return ListView(
+      padding: const EdgeInsets.only(bottom: 32),
+      children: [
+        _MainFut(
+          fut: main,
+          onOpen: () => _open(context, main),
+          onDelete: () => _delete(context, main),
+        ),
+        ActionRow(
+          children: [
+            RoundAction(
+              icon: Icons.add,
+              label: 'Novo fut',
+              primary: true,
+              onTap: () => _newFut(context),
+            ),
+            RoundAction(
+              icon: Icons.list_alt,
+              label: 'Lista',
+              onTap: () => _open(context, main),
+            ),
+            RoundAction(
+              icon: Icons.shuffle,
+              label: 'Sorteio',
+              onTap: () => _open(context, main, FutTab.draw),
+            ),
+            RoundAction(
+              icon: Icons.fact_check_outlined,
+              label: 'Chamada',
+              onTap: () => _open(context, main, FutTab.checkin),
+            ),
+          ],
+        ),
+        const BlockDivider(),
+        _Payments(
+          fut: main,
+          onOpen: () => _open(context, main, FutTab.checkin),
+        ),
+        if (others.isNotEmpty) ...[
+          const Divider(height: 1, thickness: 1),
+          const SectionHeader(title: 'Outros futs'),
+          for (final f in others)
+            _FutRow(
+              fut: f,
+              onOpen: () => _open(context, f),
+              onDelete: () => _delete(context, f),
+            ),
+        ],
+      ],
+    );
+  }
+
+  void _open(BuildContext context, Fut fut, [FutTab tab = FutTab.list]) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => FutScreen(fut: fut, tab: tab),
+      ),
+    );
   }
 
   Future<void> _newFut(BuildContext context) async {
@@ -176,119 +208,197 @@ class _FutsScreenState extends State<FutsScreen> {
   }
 }
 
-class _FutCard extends StatelessWidget {
-  const _FutCard({
+class _Empty extends StatelessWidget {
+  const _Empty({required this.onCreate});
+  final VoidCallback onCreate;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(gutter, 32, gutter, 32),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Marque o primeiro fut', style: theme.textTheme.headlineSmall),
+          const SizedBox(height: 8),
+          Text(
+            'Cole a lista do WhatsApp, marque quem veio, sorteie os times e '
+            'acompanhe quem pagou.',
+            style: theme.textTheme.bodyLarge?.copyWith(color: inkSoft),
+          ),
+          const SizedBox(height: 24),
+          FilledButton(onPressed: onCreate, child: const Text('Novo fut')),
+        ],
+      ),
+    );
+  }
+}
+
+/// Resumo de um fut em uma linha.
+String _summary(Fut fut) => [
+  '${fut.players.length} na lista',
+  if (fut.presentCount > 0)
+    '${fut.presentCount} ${fut.presentCount == 1 ? 'veio' : 'vieram'}',
+  if (fut.teams.isNotEmpty) '${fut.teams.length} times',
+].join(', ');
+
+/// O fut em destaque, no topo da tela inicial.
+class _MainFut extends StatelessWidget {
+  const _MainFut({
     required this.fut,
-    required this.isNext,
     required this.onOpen,
     required this.onDelete,
   });
   final Fut fut;
-  final bool isNext;
   final VoidCallback onOpen;
   final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final d = fut.date;
-    final weekday = weekdayDate(d).split(',').first;
-    final total = fut.players.length;
-    final stats = [
-      '$total na lista',
-      if (fut.presentCount > 0) '${fut.presentCount} chegaram',
-      if (fut.paidCount > 0) '${fut.paidCount} pagaram',
-      if (fut.lastDraw != null) 'times sorteados',
-    ].join(' · ');
-
-    return Card(
-      margin: EdgeInsets.zero,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onOpen,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 12, 4, 12),
-          child: Row(
-            children: [
-              Container(
-                width: 64,
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                decoration: BoxDecoration(
-                  color: isNext ? brandYellow : canvas,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Column(
-                  children: [
-                    Text(
-                      two(d.day),
-                      style: theme.textTheme.headlineSmall?.copyWith(
-                        height: 1,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      _months[d.month - 1],
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.8,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '$weekday · ${fut.title}',
-                      style: theme.textTheme.titleMedium,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      stats,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              PopupMenuButton<String>(
-                tooltip: 'Opções',
-                onSelected: (v) {
-                  if (v == 'delete') onDelete();
-                },
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'delete', child: Text('Apagar fut')),
-                ],
-              ),
-            ],
-          ),
+    final text = Theme.of(context).textTheme;
+    final days = fut.date.difference(dateOnly(DateTime.now())).inHours / 24;
+    final label = switch (days.round()) {
+      0 => 'Fut de hoje',
+      1 => 'Fut de amanhã',
+      > 1 => 'Próximo fut',
+      _ => 'Último fut',
+    };
+    return InkWell(
+      onTap: onOpen,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(gutter, 16, 8, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(child: Text(label, style: text.titleMedium)),
+                _FutMenu(onDelete: onDelete),
+              ],
+            ),
+            Text(
+              weekdayDate(fut.date),
+              style: text.headlineMedium?.copyWith(letterSpacing: -0.5),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              fut.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: text.bodyLarge,
+            ),
+            Text(
+              _summary(fut),
+              style: text.bodyLarge?.copyWith(color: inkSoft),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-const _months = [
-  'JAN',
-  'FEV',
-  'MAR',
-  'ABR',
-  'MAI',
-  'JUN',
-  'JUL',
-  'AGO',
-  'SET',
-  'OUT',
-  'NOV',
-  'DEZ',
-];
+/// Quanto falta receber do fut em destaque.
+class _Payments extends StatelessWidget {
+  const _Payments({required this.fut, required this.onOpen});
+  final Fut fut;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final came = fut.presentCount;
+    final unpaid = came - fut.paidCount;
+    final price = fut.pricePerPerson;
+    final done = came > 0 && unpaid == 0;
+    final (value, detail) = switch ((came, unpaid, price)) {
+      (0, _, _) => ('Ninguém marcado', 'Marque quem veio para cobrar.'),
+      (_, 0, _) => ('Tudo pago', 'Todo mundo que veio já pagou.'),
+      (_, _, final double p) => (
+        money(p * unpaid),
+        '$unpaid de $came ainda não ${unpaid == 1 ? 'pagou' : 'pagaram'}.',
+      ),
+      _ => ('$unpaid de $came', 'Defina o valor por pessoa na chamada.'),
+    };
+    return InkWell(
+      onTap: onOpen,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(gutter, 24, 16, 24),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    done || came == 0 ? 'Pagamentos' : 'Falta receber',
+                    style: text.titleMedium,
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    value,
+                    style: text.headlineSmall?.copyWith(
+                      color: done ? paidGreen : ink,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    detail,
+                    style: text.bodyMedium?.copyWith(color: inkSoft),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_right, color: inkSoft),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FutRow extends StatelessWidget {
+  const _FutRow({
+    required this.fut,
+    required this.onOpen,
+    required this.onDelete,
+  });
+  final Fut fut;
+  final VoidCallback onOpen;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return ListTile(
+      contentPadding: const EdgeInsets.fromLTRB(gutter, 4, 8, 4),
+      leading: Bubble(two(fut.date.day), size: 48),
+      title: Text(weekdayDate(fut.date), style: text.titleMedium),
+      subtitle: Text(
+        '${fut.title}\n${_summary(fut)}',
+        style: text.bodyMedium?.copyWith(color: inkSoft),
+      ),
+      trailing: _FutMenu(onDelete: onDelete),
+      onTap: onOpen,
+    );
+  }
+}
+
+class _FutMenu extends StatelessWidget {
+  const _FutMenu({required this.onDelete});
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) => PopupMenuButton<String>(
+    tooltip: 'Opções',
+    iconColor: inkSoft,
+    onSelected: (_) => onDelete(),
+    itemBuilder: (_) => const [
+      PopupMenuItem(value: 'delete', child: Text('Apagar fut')),
+    ],
+  );
+}
 
 class _NewFutSheet extends StatefulWidget {
   const _NewFutSheet({required this.initialDate, this.previous});
@@ -319,7 +429,7 @@ class _NewFutSheetState extends State<_NewFutSheet> {
     final theme = Theme.of(context);
     final prev = widget.previous;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+      padding: const EdgeInsets.fromLTRB(gutter, 0, gutter, 24),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -378,10 +488,10 @@ class _Option extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Material(
-      color: selected ? brandYellowSoft : Colors.white,
+      color: selected ? brandSoft : Colors.white,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: BorderSide(color: selected ? ink : line, width: selected ? 2 : 1),
+        side: BorderSide(color: selected ? brand : line),
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
@@ -392,7 +502,7 @@ class _Option extends StatelessWidget {
             children: [
               Icon(
                 selected ? Icons.radio_button_checked : Icons.radio_button_off,
-                color: ink,
+                color: selected ? brand : inkSoft,
               ),
               const SizedBox(width: 12),
               Expanded(

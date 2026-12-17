@@ -13,6 +13,8 @@ import 'screens/list_screen.dart';
 import 'state.dart';
 import 'theme.dart';
 
+const _localOnly = bool.fromEnvironment('SOCIETY_LOCAL');
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final prefs = await SharedPreferences.getInstance();
@@ -21,8 +23,11 @@ Future<void> main() async {
 
 /// Grupos usam o Firestore. Por enquanto só na web (o app do iPhone); no
 /// Android os futs ficam só no aparelho.
+///
+/// Com --dart-define=SOCIETY_LOCAL=true nada vai para o Firestore: serve para
+/// testar sem mexer nos futs de verdade.
 Future<Backend?> _backend() async {
-  if (!kIsWeb || !firebaseConfigured) return null;
+  if (_localOnly || !kIsWeb || !firebaseConfigured) return null;
   try {
     await Firebase.initializeApp(options: firebaseWebOptions);
     return FirestoreBackend();
@@ -46,22 +51,43 @@ class SocietyApp extends StatelessWidget {
       locale: const Locale('pt', 'BR'),
       supportedLocales: const [Locale('pt', 'BR')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      builder: (context, child) => _PhoneWidth(child: child!),
       home: FutsScreen(store: store),
     );
   }
 }
 
+/// No computador o app fica numa coluna central, do tamanho de um celular largo.
+class _PhoneWidth extends StatelessWidget {
+  const _PhoneWidth({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: tile,
+    child: Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560),
+        child: ClipRect(child: child),
+      ),
+    ),
+  );
+}
+
+enum FutTab { list, draw, checkin }
+
 /// Um fut aberto: abas Lista, Sorteio e Chamada.
 class FutScreen extends StatefulWidget {
-  const FutScreen({super.key, required this.fut});
+  const FutScreen({super.key, required this.fut, this.tab = FutTab.list});
   final Fut fut;
+  final FutTab tab;
 
   @override
   State<FutScreen> createState() => _FutScreenState();
 }
 
 class _FutScreenState extends State<FutScreen> {
-  int _tab = 0;
+  late int _tab = widget.tab.index;
 
   @override
   Widget build(BuildContext context) {
